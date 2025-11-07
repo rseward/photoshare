@@ -182,6 +182,12 @@ async def get_photo_sequence(
     else:
         base_sequence = sequence_name
 
+    # Define special sequence names
+    special_sequences = ['new', 'tagged', 'untagged', '']
+
+    # Determine if this is a special sequence or a tag filter
+    is_special_sequence = base_sequence in special_sequences
+
     # Base filter for the sequence
     if base_sequence == 'new':
         where_clauses.append("(datetime_added IS NOT NULL AND datetime_added != '')")
@@ -221,7 +227,17 @@ async def get_photo_sequence(
         order_by_main = f"ORDER BY (id % {shuffle_id}), id"
         order_by_rev = f"ORDER BY (id % {shuffle_id}) DESC, id DESC"
     else:
-        raise HTTPException(status_code=404, detail="Unknown sequence name.")
+        # This is a tag filter, not a special sequence
+        where_clauses.append("tags LIKE ?")
+        params.append(f"%{base_sequence}%")
+        if is_shuffle:
+            if shuffle_id is None:
+                shuffle_id = random.randint(100, 10000)
+            order_by_main = f"ORDER BY (id % {shuffle_id}), id"
+            order_by_rev = f"ORDER BY (id % {shuffle_id}) DESC, id DESC"
+        else:
+            order_by_main = "ORDER BY id ASC"
+            order_by_rev = "ORDER BY id DESC"
 
     conn = database.get_db_connection()
     try:
@@ -290,6 +306,7 @@ async def get_photo_sequence(
         if not photo and direction:
             # Reset where_clauses to only include the base filter and datetime_deleted
             wrap_where_clauses = []
+            wrap_params = []
 
             # Add the base filter for this sequence type
             if base_sequence == 'new':
@@ -298,6 +315,10 @@ async def get_photo_sequence(
                 wrap_where_clauses.append("(tags IS NOT NULL AND tags != '')")
             elif base_sequence == 'untagged':
                 wrap_where_clauses.append("(tags IS NULL OR tags = '')")
+            elif not is_special_sequence:
+                # This is a tag filter
+                wrap_where_clauses.append("tags LIKE ?")
+                wrap_params.append(f"%{base_sequence}%")
             # For plain shuffle, no additional filter needed
 
             # Always filter out deleted photos
@@ -306,10 +327,10 @@ async def get_photo_sequence(
             # Build wraparound query with appropriate ordering
             if len(wrap_where_clauses) > 0:
                 wrap_query = f"{base_query} WHERE {' AND '.join(wrap_where_clauses)} {order_by_main if direction == 'next' else order_by_rev} LIMIT 1"
+                photo = conn.execute(wrap_query, tuple(wrap_params)).fetchone()
             else:
                 wrap_query = f"{base_query} {order_by_main if direction == 'next' else order_by_rev} LIMIT 1"
-
-            photo = conn.execute(wrap_query).fetchone()
+                photo = conn.execute(wrap_query).fetchone()
 
     except sqlite3.Error as e:
         log.error(f"Database error in /photos/sequence: {e}")
@@ -536,7 +557,8 @@ async def slideshow_by_tag(request: Request, tag: str):
     base_tag = decoded_tag.replace('-shuffle', '') if is_shuffle else decoded_tag
 
     special_filters = ['new', 'tagged', 'untagged']
-    slideshow_type = "sequence" if base_tag in special_filters or is_shuffle else "random"
+    # Always use sequence mode for tag-filtered slideshows
+    slideshow_type = "sequence"
 
     conn = database.get_db_connection()
     try:

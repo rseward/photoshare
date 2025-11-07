@@ -4,14 +4,11 @@ A simple lightweight web photosharing app
 
 ## Pending Tasks
 
-### tag entry features
-
-- When a user enters a tag into the tag entry field, if the UI is displaying the number of photos that have been tagged. Inaccurately update the total when a new tag is entered as a form of visual feedback to the user for the entry. Do not query for a new total, the JS should just increment the displayed total by 1.
-
 ## Completed Tasks
 
 ### photo slideshow features
 
+- Fixed tag slideshow functionality. Implemented hybrid approach in `/photos/sequence/{sequence_name}` endpoint to distinguish between special sequences (new, tagged, untagged, shuffle) and actual tag filters. When users click on a tag from the dashboard or enter a tag in the tag search field, the slideshow now correctly filters photos to only show those with the specified tag. Tag filtering works with both sequential and shuffle modes, supports navigation (next/previous), and includes wraparound behavior. Added comprehensive test suite with 9 tests covering tag filtering, navigation, wraparound, and shuffle modes.
 - Improve the shuffle slide show feature by generating a random number for a web browser session (shuffle_id). The backend sends the shuffle_id when a browser starts a shuffled slideshow session. The web browser appends this shuffle_id to the backend slideshow endpoint URL parameters. The backend uses the shuffle_id to give an orderly progression of photos back to the client, allowing easy back and forth navigation. Implemented using queries like `ORDER BY (id % shuffle_id), id` where shuffle_id is a random number between 100-10000.
 - Extend shuffle functionality to support filtered slideshows. Implemented new-shuffle, tagged-shuffle, and untagged-shuffle sequence modes that combine photo filtering with shuffle ordering. Users can now choose between sequential or shuffled viewing for each slideshow type (new, tagged, untagged) via dashboard buttons. All shuffle modes maintain consistent navigation with session-persistent shuffle_id.
 - Implement wraparound/looping for all slideshow sequence types. When users navigate to the end of any sequence (new, tagged, untagged, or their shuffle variants), the slideshow automatically loops back to the beginning. Forward navigation from the last photo returns to the first photo, and backward navigation from the first photo wraps to the last photo. This provides seamless infinite scrolling through all filtered photo sets.
@@ -106,6 +103,7 @@ A simple lightweight web photosharing app
 ### tag entry features
 
 - When the user is entering a tag into the tag textbox, the slideshow should be paused automatically until the user presses enter for the tag or presses the escape key. Pressing enter or escape will resume the slideshow.
+- When a user enters a tag into the tag entry field, if the UI is displaying the number of photos that have been tagged. Inaccurately update the total when a new tag is entered as a form of visual feedback to the user for the entry. Do not query for a new total, the JS should just increment the displayed total by 1.
 
 
 ### indexer features

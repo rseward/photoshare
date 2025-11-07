@@ -1,5 +1,17 @@
 # Release Notes
 
+## v0.4.0.1
+
+### Bug Fixes
+
+- **Tag Slideshow:** Fixed tag filtering in slideshows. When users click on a tag from the dashboard tag cloud or enter a tag in the search field, the slideshow now correctly filters photos to only show those with the specified tag. The issue was that custom tags (e.g., "vacation", "family", "dan") were being treated as random slideshows instead of filtered sequences.
+- **Backend:** Modified `/photos/sequence/{sequence_name}` endpoint to implement a hybrid approach that distinguishes between special sequences (`new`, `tagged`, `untagged`, `shuffle`) and actual tag filters.
+- **Frontend:** Updated slideshow page template to always use sequence mode for tag-filtered slideshows.
+
+### Testing
+
+- Added comprehensive test suite (`tests/test_tag_slideshow.py`) with 9 tests covering tag filtering, navigation, wraparound, and shuffle modes.
+
 ## v0.4.0
 
 ### Features

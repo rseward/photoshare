@@ -93,7 +93,9 @@
             }
 
             if (slideshowType === 'sequence') {
-                const sequenceTag = tag || 'new';
+                // If tag is provided, use it as-is (could be a special sequence or a tag filter)
+                // If no tag, default to 'shuffle' for random viewing
+                const sequenceTag = tag || 'shuffle';
                 url = `/photos/sequence/${sequenceTag}`;
                 if (direction && currentPhoto) {
                     params.append('current_photo_id', currentPhoto.id);
