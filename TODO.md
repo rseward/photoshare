@@ -1,0 +1,12 @@
+- [ ] Introduce the concept of collection. A subset of a photos presented in the set of photos.
+- [ ] Introduce a AI assistant to configure the presentation of the photos. Interact with the AI.
+  - Show me 20% of the time photos from this collection, 40% of the time photos from this collection. Etc.
+  - AI assistant (voice?) sets configuration options for the user to realize the request.
+- [ ] Design a multi-user version of the app
+  - [ ] A user can sign up for the app
+  - [ ] User can "upload" their photos to the app
+  - [ ] Better solution for "uploads" would be to integrate with other backend storage locations
+  - [ ] User "upload" photos to the backend storage location of their choosing
+  - [ ] App could provide a default storage location in the absence of user preference.
+  - [ ] Research cost effective storage providers that could be integrated in this manner (S3 integration seems like the best solution)
+  
