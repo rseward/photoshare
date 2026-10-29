@@ -73,3 +73,20 @@ def test_get_random_photo_wrong_api_key(test_client):
     headers = {"Authorization": "Client-ID wrong_key"}
     response = test_client.get("/photos/random", headers=headers)
     assert response.status_code == 401
+
+def test_health_endpoint(test_client):
+    """
+    Tests the /health endpoint returns status and tagged/untagged counts.
+    No auth required.
+    """
+    response = test_client.get("/health")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "ok"
+    photos = data["photos"]
+    assert isinstance(photos["total"], int)
+    assert isinstance(photos["tagged"], int)
+    assert isinstance(photos["untagged"], int)
+    # sample_photos should index at least one photo
+    assert photos["total"] > 0
+    assert photos["total"] == photos["tagged"] + photos["untagged"]

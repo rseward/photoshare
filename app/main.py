@@ -68,6 +68,21 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
+@app.get("/health", response_class=JSONResponse)
+async def health():
+    """Liveness/readiness probe with tagged/untagged photo counts."""
+    conn = database.get_db_connection()
+    try:
+        tagged = conn.execute("SELECT COUNT(*) FROM photos WHERE tags IS NOT NULL AND tags != ''").fetchone()[0]
+        untagged = conn.execute("SELECT COUNT(*) FROM photos WHERE tags IS NULL OR tags = ''").fetchone()[0]
+        total = tagged + untagged
+    except sqlite3.Error as e:
+        log.error(f"Database error in /health: {e}")
+        raise HTTPException(status_code=500, detail="Database error.")
+    finally:
+        conn.close()
+    return JSONResponse(content={"status": "ok", "photos": {"total": total, "tagged": tagged, "untagged": untagged}})
+
 # Add favicon endpoint
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():

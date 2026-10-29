@@ -1,5 +1,21 @@
 # Release Notes
 
+## v0.4.0.2
+
+### Features
+
+- **Health Endpoint:** Added a `/health` endpoint that returns service status along with a `photos` breakdown (`total`, `tagged`, `untagged` counts). Suitable for liveness/readiness probes; no API key required.
+
+### Testing
+
+- Added `test_health_endpoint` covering status, count types, and that at least one photo is indexed.
+
+### Other
+
+- Added a release checklist (`docs/release/CHECKLIST.md`) tailored to this project.
+- Brought `pyproject.toml` version back in sync with the release line (was stale at `0.1.0`).
+- Added a `TODO.md` with future feature ideas.
+
 ## v0.4.0.1
 
 ### Bug Fixes
