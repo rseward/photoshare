@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PhotoShare Photo Frame</title>
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div id="slideshow-container"></div>
+    <div class="hamburger-menu" onclick="toggleControls()" title="Show controls">
+        <div class="line"></div>
+        <div class="line"></div>
+        <div class="line"></div>
+    </div>
+    <div id="photoframe-controls">
+        <a href="/ui/dashboard" class="photoframe-home" title="Home">
+            <img src="/static/imgs/home-icon-cropped-392x392.png" alt="Home">
+        </a>
+        <button id="prev-button" class="control-button icon-button" title="Previous">&#x23EE;</button>
+        <button id="pause-resume-button" class="control-button icon-button" title="Pause">&#x23F8;</button>
+        <button id="next-button" class="control-button icon-button" title="Next">&#x23ED;</button>
+    </div>
+
+    <script>
+        const apiKey = "{{ api_key }}";
+        const slideshowContainer = document.getElementById('slideshow-container');
+        const pauseResumeButton = document.getElementById('pause-resume-button');
+        let currentPhoto = null;
+        let slideshowInterval = null;
+        let isPaused = false;
+        let shuffleId = null;
+        let hideTimer = null;
+
+        // Navigation controls appear for 15 seconds, then hide again.
+        function toggleControls() {
+            const bar = document.getElementById('photoframe-controls');
+            if (bar.classList.contains('visible')) {
+                hideControls();
+            } else {
+                showControls();
+            }
+        }
+
+        function showControls() {
+            document.getElementById('photoframe-controls').classList.add('visible');
+            clearTimeout(hideTimer);
+            hideTimer = setTimeout(hideControls, 15000);
+        }
+
+        function hideControls() {
+            document.getElementById('photoframe-controls').classList.remove('visible');
+            clearTimeout(hideTimer);
+        }
+
+        async function fetchAndDisplayPhoto(direction = null) {
+            if (!apiKey) {
+                console.error("API Key not configured on server.");
+                return;
+            }
+            const params = new URLSearchParams();
+            if (direction && currentPhoto) {
+                params.append('current_photo_id', currentPhoto.id);
+                params.append('direction', direction);
+            }
+            if (shuffleId !== null) {
+                params.append('shuffle_id', shuffleId);
+            }
+            try {
+                const response = await fetch(`/photos/sequence/tagged-shuffle?${params}`, {
+                    headers: { 'Authorization': `Client-ID ${apiKey}` }
+                });
+                if (!response.ok) throw new Error((await response.json()).detail || "Failed to fetch photo");
+                const photoData = await response.json();
+                if (photoData.shuffle_id !== undefined) {
+                    shuffleId = photoData.shuffle_id;
+                }
+                displayPhoto(photoData);
+            } catch (error) {
+                console.error('Photo frame error:', error);
+            }
+        }
+
+        function displayPhoto(photoData) {
+            const img = new Image();
+            img.src = photoData.urls.raw;
+            img.onload = () => {
+                const oldImage = slideshowContainer.querySelector('img');
+                if (oldImage) oldImage.remove();
+                slideshowContainer.appendChild(img);
+                currentPhoto = { id: photoData.id, imageElement: img };
+            };
+            img.onerror = () => fetchAndDisplayPhoto('next');
+        }
+
+        function togglePauseResume() {
+            isPaused = !isPaused;
+            if (isPaused) {
+                clearInterval(slideshowInterval);
+                pauseResumeButton.innerHTML = '&#x25B6;';
+                pauseResumeButton.title = 'Resume';
+            } else {
+                slideshowInterval = setInterval(() => fetchAndDisplayPhoto('next'), 30000);
+                pauseResumeButton.innerHTML = '&#x23F8;';
+                pauseResumeButton.title = 'Pause';
+            }
+        }
+
+        function showNext() {
+            if (!isPaused) togglePauseResume();
+            fetchAndDisplayPhoto('next');
+        }
+
+        function showPrevious() {
+            if (!isPaused) togglePauseResume();
+            fetchAndDisplayPhoto('previous');
+        }
+
+        document.getElementById('pause-resume-button').addEventListener('click', togglePauseResume);
+        document.getElementById('next-button').addEventListener('click', showNext);
+        document.getElementById('prev-button').addEventListener('click', showPrevious);
+
+        fetchAndDisplayPhoto();
+        slideshowInterval = setInterval(() => fetchAndDisplayPhoto('next'), 30000);
+    </script>
+</body>
+</html>

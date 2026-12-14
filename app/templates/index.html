@@ -34,17 +34,17 @@
         </div>
         <div id="bottom-overlay" class="overlay">
             <div class="left-controls">
-                <button id="prev-button" class="control-button">Previous</button>
+                <button id="prev-button" class="control-button" title="Previous">&#x23EE;</button>
                 <button id="rotate-cw-button" class="control-button rotate-button">↻</button>
             </div>
             <div class="center-controls">
                 <span id="datetime-taken-display" class="metadata-display"></span>
                 <span id="geolocation-display" class="metadata-display"></span>
-                <button id="pause-resume-button" class="control-button">Pause</button>
+                <button id="pause-resume-button" class="control-button" title="Pause">&#x23F8;</button>
             </div>
             <div class="right-controls">
                 <button id="rotate-ccw-button" class="control-button rotate-button">↺</button>
-                <button id="next-button" class="control-button">Next</button>
+                <button id="next-button" class="control-button" title="Next">&#x23ED;</button>
             </div>
         </div>
     </div>
@@ -301,18 +301,23 @@
             if (isTagging && !isPaused) {
                 isPaused = true;
                 clearInterval(slideshowInterval);
-                pauseResumeButton.textContent = 'Resume';
+                setPauseButtonIcon(true);
                 return;
             }
             
             isPaused = !isPaused;
             if (isPaused) {
                 clearInterval(slideshowInterval);
-                pauseResumeButton.textContent = 'Resume';
+                setPauseButtonIcon(true);
             } else {
                 slideshowInterval = setInterval(() => fetchAndDisplayPhoto('next'), 30000);
-                pauseResumeButton.textContent = 'Pause';
+                setPauseButtonIcon(false);
             }
+        }
+
+        function setPauseButtonIcon(paused) {
+            pauseResumeButton.innerHTML = paused ? '&#x25B6;' : '&#x23F8;';
+            pauseResumeButton.title = paused ? 'Resume' : 'Pause';
         }
         
         function showNext() {

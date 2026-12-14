@@ -159,3 +159,17 @@ body, html {
     padding: 10px;
     margin: 0 20px;
 }
+
+/* Photo frame mode: hidden nav bar, shown briefly via the hamburger menu */
+#photoframe-controls {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    display: none;
+    justify-content: center; align-items: center;
+    padding: 15px; background-color: var(--overlay-bg-color);
+    z-index: 10;
+}
+#photoframe-controls.visible { display: flex; }
+#photoframe-controls .photoframe-home img {
+    width: 40px; height: 40px; display: block;
+}
+.icon-button { font-size: 1.5em; padding: 5px 20px; }

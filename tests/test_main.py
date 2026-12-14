@@ -90,3 +90,13 @@ def test_health_endpoint(test_client):
     # sample_photos should index at least one photo
     assert photos["total"] > 0
     assert photos["total"] == photos["tagged"] + photos["untagged"]
+def test_photoframe_page(test_client):
+    """The photoframe UI is served at /ui/photoframe/ with no editing controls."""
+    response = test_client.get("/ui/photoframe/")
+    assert response.status_code == 200
+    assert "photoframe-controls" in response.text
+    assert "tagged-shuffle" in response.text
+    # No editing capabilities in photoframe mode
+    assert "delete" not in response.text.lower()
+    assert "rotate" not in response.text.lower()
+    assert "tag-input" not in response.text

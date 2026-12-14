@@ -533,8 +533,7 @@ async def dashboard(request: Request):
         for tag, count in top_30_tags.items()
     ]
 
-    return templates.TemplateResponse("dashboard.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "dashboard.html", {
         "photo_count": photo_count,
         "tagged_photo_count": tagged_photo_count,
         "tag_cloud": tag_cloud,
@@ -552,8 +551,7 @@ async def slideshow(request: Request):
     """Serves the main random slideshow HTML page."""
     api_key = os.environ.get("PHOTOSHARE_API_KEY", "")
     google_maps_api_key = os.environ.get("GOOGLE_MAPS_API_KEY", "")
-    return templates.TemplateResponse("index.html", {
-        "request": request, 
+    return templates.TemplateResponse(request, "index.html", {
         "api_key": api_key, 
         "google_maps_api_key": google_maps_api_key,
         "slideshow_type": "random",
@@ -592,8 +590,7 @@ async def slideshow_by_tag(request: Request, tag: str):
     finally:
         conn.close()
 
-    return templates.TemplateResponse("index.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "index.html", {
         "api_key": api_key,
         "google_maps_api_key": google_maps_api_key,
         "slideshow_type": slideshow_type,
@@ -601,6 +598,13 @@ async def slideshow_by_tag(request: Request, tag: str):
         "tag_photo_count": tag_photo_count
     })
 
+
+@app.get("/ui/photoframe", response_class=HTMLResponse)
+async def photoframe(request: Request):
+    """Serves the unobstructed photo frame page: tagged photos, shuffled, no editing UI."""
+    return templates.TemplateResponse(request, "photoframe.html", {
+        "api_key": os.environ.get("PHOTOSHARE_API_KEY", "")
+    })
 
 @app.get("/ui/tags", response_class=HTMLResponse)
 async def tags_page(request: Request, sort_by: str = 'tag', order: str = 'asc', search: str = ''):
@@ -616,8 +620,7 @@ async def tags_page(request: Request, sort_by: str = 'tag', order: str = 'asc', 
         conn.close()
 
     tags = database.get_all_tags(sort_by=sort_by, order=order, search=search)
-    return templates.TemplateResponse("tags.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "tags.html", {
         "tags": tags,
         "sort_by": sort_by,
         "order": order,

@@ -1,5 +1,21 @@
 # Release Notes
 
+## v0.4.0.3
+
+### Features
+
+- **Photo Frame Mode:** New view at `/ui/photoframe/` for unobstructed display of photos. It shuffles through tagged photos with no editing controls (no tagging, deletion, or rotation). Normally only a hamburger button is visible; clicking it briefly shows navigation (home, previous, pause, next) for 15 seconds, then hides it again.
+- **Icon Buttons:** Previous, Next, and Pause buttons now use icons (⏮ ⏭ ⏸/▶) with tooltips instead of text, in both the slideshow and photo frame views.
+
+### Bug Fixes
+
+- **Template Rendering:** Fixed all web pages (dashboard, slideshow, tags, photo frame) failing to render with newer Starlette versions, which require the request-first `TemplateResponse(request, name, context)` call signature. This had broken the slideshow pages with the currently pinned dependencies.
+
+### Testing
+
+- Added `test_photoframe_page` verifying the photo frame page serves correctly, uses the tagged-shuffle sequence, and contains no editing controls.
+- Restored the previously failing tag slideshow tests by fixing the `TemplateResponse` call signature.
+
 ## v0.4.0.2
 
 ### Features
