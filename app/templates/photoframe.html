@@ -15,6 +15,7 @@
         <div class="line"></div>
     </div>
     <div id="photoframe-clock"></div>
+    <button id="fullscreen-button" class="icon-button" title="Fullscreen">&#x26F6;</button>
     <div id="photoframe-controls">
         <a href="/ui/dashboard" class="photoframe-home" title="Home">
             <img src="/static/imgs/home-icon-cropped-392x392.png" alt="Home">
@@ -132,6 +133,20 @@
         }
         updateClock();
         setInterval(updateClock, 1000);
+
+        // Fullscreen toggle (top-left corner). Tizen/Samsung TVs honor the
+        // standard Fullscreen API; some TV browsers may silently ignore it.
+        const fullscreenButton = document.getElementById('fullscreen-button');
+        fullscreenButton.addEventListener('click', () => {
+            if (document.fullscreenElement) {
+                document.exitFullscreen();
+            } else {
+                document.documentElement.requestFullscreen().catch(() => {});
+            }
+        });
+        document.addEventListener('fullscreenchange', () => {
+            fullscreenButton.title = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+        });
 
         fetchAndDisplayPhoto();
         slideshowInterval = setInterval(() => fetchAndDisplayPhoto('next'), 30000);

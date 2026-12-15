@@ -97,6 +97,8 @@ def test_photoframe_page(test_client):
     assert "photoframe-controls" in response.text
     assert "tagged-shuffle" in response.text
     assert "photoframe-clock" in response.text
+    assert "fullscreen-button" in response.text
+    assert "requestFullscreen" in response.text
     # Static assets are cache-busted with an instance-lifetime version
     assert "style.css?v=" in response.text
     # No editing capabilities in photoframe mode
