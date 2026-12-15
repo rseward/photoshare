@@ -9,11 +9,12 @@
 </head>
 <body>
     <div id="slideshow-container"></div>
-    <div class="hamburger-menu" onclick="toggleControls()" title="Show controls">
+    <div class="hamburger-menu" id="hamburger-button" title="Show controls">
         <div class="line"></div>
         <div class="line"></div>
         <div class="line"></div>
     </div>
+    <div id="photoframe-clock"></div>
     <div id="photoframe-controls">
         <a href="/ui/dashboard" class="photoframe-home" title="Home">
             <img src="/static/imgs/home-icon-cropped-392x392.png" alt="Home">
@@ -33,7 +34,9 @@
         let shuffleId = null;
         let hideTimer = null;
 
-        // Navigation controls appear for 15 seconds, then hide again.
+        // Navigation controls appear on tap, hide on a second tap or after 15 seconds.
+        document.getElementById('hamburger-button').addEventListener('click', toggleControls);
+
         function toggleControls() {
             const bar = document.getElementById('photoframe-controls');
             if (bar.classList.contains('visible')) {
@@ -120,6 +123,15 @@
         document.getElementById('pause-resume-button').addEventListener('click', togglePauseResume);
         document.getElementById('next-button').addEventListener('click', showNext);
         document.getElementById('prev-button').addEventListener('click', showPrevious);
+
+        // Transparent digital clock at the bottom (font size set in CSS: 25vh).
+        const clockEl = document.getElementById('photoframe-clock');
+        function updateClock() {
+            const now = new Date();
+            clockEl.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+        updateClock();
+        setInterval(updateClock, 1000);
 
         fetchAndDisplayPhoto();
         slideshowInterval = setInterval(() => fetchAndDisplayPhoto('next'), 30000);
