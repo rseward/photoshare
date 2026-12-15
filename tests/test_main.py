@@ -97,6 +97,8 @@ def test_photoframe_page(test_client):
     assert "photoframe-controls" in response.text
     assert "tagged-shuffle" in response.text
     assert "photoframe-clock" in response.text
+    # Static assets are cache-busted with an instance-lifetime version
+    assert "style.css?v=" in response.text
     # No editing capabilities in photoframe mode
     assert "delete" not in response.text.lower()
     assert "rotate" not in response.text.lower()

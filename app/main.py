@@ -3,6 +3,7 @@ import logging
 import os
 import sqlite3
 import threading
+import time
 from typing import Optional
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -22,6 +23,9 @@ from fastapi.templating import Jinja2Templates
 from urllib.parse import quote_plus, unquote_plus
 
 from . import caching, database, indexing, zipdownload, image_processing
+
+# Cache-busting version for static assets: regenerated each time the app instance starts.
+ASSET_VERSION = str(int(time.time()))
 
 # Load environment variables from .env file
 load_dotenv()
@@ -67,6 +71,7 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.globals["ASSET_VERSION"] = ASSET_VERSION
 
 @app.get("/health", response_class=JSONResponse)
 async def health():
