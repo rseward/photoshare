@@ -57,6 +57,17 @@ def init_db(db_path: str = None):
             logging.info("Adding 'datetime_deleted' column to photos table.")
             conn.execute("ALTER TABLE photos ADD COLUMN datetime_deleted TEXT;")
 
+        # Photosets: named, tag-driven groups of photos (see app/photosets.py)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS photosets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                include_tags TEXT NOT NULL DEFAULT '',
+                exclude_tags TEXT NOT NULL DEFAULT '',
+                datetime_created TEXT
+            );
+        """)
+
         conn.commit()
 
         # Back-fill missing datetime_added values

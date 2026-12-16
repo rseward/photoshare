@@ -34,6 +34,8 @@
         let isPaused = false;
         let shuffleId = null;
         let hideTimer = null;
+        // Photosets chosen on the dashboard (?photoset=name, repeatable); empty means all tagged photos.
+        const photosetNames = {{ photoset_names | tojson }};
 
         // Navigation controls appear on tap, hide on a second tap or after 15 seconds.
         document.getElementById('hamburger-button').addEventListener('click', toggleControls);
@@ -71,6 +73,7 @@
             if (shuffleId !== null) {
                 params.append('shuffle_id', shuffleId);
             }
+            photosetNames.forEach(name => params.append('photoset', name));
             try {
                 const response = await fetch(`/photos/sequence/tagged-shuffle?${params}`, {
                     headers: { 'Authorization': `Client-ID ${apiKey}` }

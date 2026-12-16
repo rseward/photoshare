@@ -4,12 +4,12 @@ import os
 import sqlite3
 import threading
 import time
-from typing import Optional
+from typing import List, Optional
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import (
     FileResponse,
@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from urllib.parse import quote_plus, unquote_plus
 
-from . import caching, database, indexing, zipdownload, image_processing
+from . import caching, database, indexing, photosets, zipdownload, image_processing
 
 # Cache-busting version for static assets: regenerated each time the app instance starts.
 ASSET_VERSION = str(int(time.time()))
@@ -182,7 +182,8 @@ async def get_photo_sequence(
     authorization: Optional[str] = Header(None),
     current_photo_id: Optional[int] = None,
     direction: Optional[str] = None,
-    shuffle_id: Optional[int] = None
+    shuffle_id: Optional[int] = None,
+    photoset: Optional[List[str]] = Query(None)
 ):
     # Authentication
     api_key_env = os.environ.get("PHOTOSHARE_API_KEY")
@@ -258,6 +259,17 @@ async def get_photo_sequence(
         else:
             order_by_main = "ORDER BY id ASC"
             order_by_rev = "ORDER BY id DESC"
+
+    # Optional photoset restriction (repeat `photoset` to union several photosets)
+    photoset_sql, photoset_params = None, []
+    if photoset:
+        try:
+            selected = photosets.get_photosets(photoset)
+        except photosets.PhotosetError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        photoset_sql, photoset_params = photosets.membership_sql(selected)
+        where_clauses.append(photoset_sql)
+        params.extend(photoset_params)
 
     conn = database.get_db_connection()
     try:
@@ -340,6 +352,10 @@ async def get_photo_sequence(
                 wrap_where_clauses.append("tags LIKE ?")
                 wrap_params.append(f"%{base_sequence}%")
             # For plain shuffle, no additional filter needed
+
+            if photoset_sql:
+                wrap_where_clauses.append(photoset_sql)
+                wrap_params.extend(photoset_params)
 
             # Always filter out deleted photos
             wrap_where_clauses.append("(datetime_deleted IS NULL OR datetime_deleted = '')")
@@ -507,6 +523,67 @@ async def rotate_photo(photo_id: int, request: Request, authorization: Optional[
         conn.close()
 
 
+def _require_api_key(authorization: Optional[str]):
+    api_key_env = os.environ.get("PHOTOSHARE_API_KEY")
+    if not api_key_env or not authorization or authorization != f"Client-ID {api_key_env}":
+        raise HTTPException(status_code=401, detail="Invalid or missing API Key.")
+
+
+async def _read_photoset_body(request: Request) -> dict:
+    try:
+        data = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid request body.")
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=400, detail="Invalid request body.")
+    return data
+
+
+@app.get("/photosets", response_class=JSONResponse)
+async def list_photosets(authorization: Optional[str] = Header(None)):
+    _require_api_key(authorization)
+    return JSONResponse(content=photosets.list_photosets())
+
+
+@app.get("/photosets/preview", response_class=JSONResponse)
+async def preview_photoset(include: str = "", exclude: str = "", authorization: Optional[str] = Header(None)):
+    """Shows how many photos (and which tags) a photoset definition would match, without saving it."""
+    _require_api_key(authorization)
+    draft = {"name": "", "include_tags": photosets.normalize_tags(include), "exclude_tags": photosets.normalize_tags(exclude)}
+    report = photosets.tag_report([draft])
+    top = sorted(report["tags"].items(), key=lambda item: (-item[1], item[0]))[:50]
+    return JSONResponse(content={"photo_count": report["photo_count"], "tags": [{"tag": t, "count": c} for t, c in top]})
+
+
+@app.post("/photosets", response_class=JSONResponse, status_code=201)
+async def create_photoset(request: Request, authorization: Optional[str] = Header(None)):
+    _require_api_key(authorization)
+    data = await _read_photoset_body(request)
+    try:
+        created = photosets.save_photoset(data.get("name"), data.get("include_tags"), data.get("exclude_tags"))
+    except photosets.PhotosetError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return JSONResponse(content=created, status_code=201)
+
+
+@app.put("/photosets/{photoset_id}", response_class=JSONResponse)
+async def update_photoset(photoset_id: int, request: Request, authorization: Optional[str] = Header(None)):
+    _require_api_key(authorization)
+    data = await _read_photoset_body(request)
+    try:
+        updated = photosets.save_photoset(data.get("name"), data.get("include_tags"), data.get("exclude_tags"), photoset_id)
+    except photosets.PhotosetError as e:
+        raise HTTPException(status_code=404 if "not found" in str(e) else 400, detail=str(e))
+    return JSONResponse(content=updated)
+
+
+@app.delete("/photosets/{photoset_id}", status_code=204)
+async def delete_photoset(photoset_id: int, authorization: Optional[str] = Header(None)):
+    _require_api_key(authorization)
+    if not photosets.delete_photoset(photoset_id):
+        raise HTTPException(status_code=404, detail="Photoset not found.")
+
+
 @app.get("/ui/dashboard", response_class=HTMLResponse)
 async def dashboard(request: Request):
     """Serves the dashboard HTML page."""
@@ -539,6 +616,7 @@ async def dashboard(request: Request):
     ]
 
     return templates.TemplateResponse(request, "dashboard.html", {
+        "photosets": photosets.list_photosets(),
         "photo_count": photo_count,
         "tagged_photo_count": tagged_photo_count,
         "tag_cloud": tag_cloud,
@@ -605,10 +683,42 @@ async def slideshow_by_tag(request: Request, tag: str):
 
 
 @app.get("/ui/photoframe", response_class=HTMLResponse)
-async def photoframe(request: Request):
-    """Serves the unobstructed photo frame page: tagged photos, shuffled, no editing UI."""
+async def photoframe(request: Request, photoset: Optional[List[str]] = Query(None)):
+    """
+    Serves the unobstructed photo frame page: shuffled, no editing UI.
+    With no `photoset` parameters it shows all tagged photos; repeat `photoset`
+    (e.g. ?photoset=family&photoset=vacation) to restrict it to those photosets.
+    """
+    if photoset:
+        try:
+            photosets.get_photosets(photoset)
+        except photosets.PhotosetError as e:
+            raise HTTPException(status_code=404, detail=str(e))
     return templates.TemplateResponse(request, "photoframe.html", {
-        "api_key": os.environ.get("PHOTOSHARE_API_KEY", "")
+        "api_key": os.environ.get("PHOTOSHARE_API_KEY", ""),
+        "photoset_names": photoset or []
+    })
+
+
+@app.get("/ui/photosets", response_class=HTMLResponse)
+async def photosets_page(request: Request):
+    """Serves the photoset management page (list, create, edit, delete)."""
+    conn = database.get_db_connection()
+    try:
+        random_photo = conn.execute("SELECT id FROM photos ORDER BY RANDOM() LIMIT 1").fetchone()
+        background_image_url = f"/photos/{random_photo['id']}" if random_photo else ""
+    except sqlite3.Error as e:
+        log.error(f"Database error on photosets page: {e}")
+        background_image_url = ""
+    finally:
+        conn.close()
+
+    tag_counts = caching.get_tag_counts()
+    return templates.TemplateResponse(request, "photosets.html", {
+        "api_key": os.environ.get("PHOTOSHARE_API_KEY", ""),
+        "photosets": photosets.list_photosets(),
+        "known_tags": sorted(tag_counts, key=str.lower),
+        "background_image_url": background_image_url
     })
 
 @app.get("/ui/tags", response_class=HTMLResponse)

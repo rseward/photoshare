@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PhotoShare Dashboard</title>
     <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="/static/manage.css?v={{ ASSET_VERSION }}">
     <style>
         body, html {
             margin: 0;
@@ -125,7 +126,20 @@
             <a href="/ui/slideshow/untagged" class="slideshow-button">View Untagged Photos</a>
             <a href="/ui/slideshow/untagged-shuffle" class="slideshow-button">View Untagged Photos (Shuffle)</a>
             <a href="/ui/tags" class="slideshow-button">View All Tags</a>
-            <a href="/ui/photoframe" class="slideshow-button">Photo Frame Mode</a>
+        </div>
+        <div class="launcher" id="photoframe-launcher">
+            <details class="multi-select" id="photoset-select">
+                <summary id="photoset-summary">All tagged photos</summary>
+                <div class="options">
+                    {% for ps in photosets %}
+                    <label><input type="checkbox" value="{{ ps.name }}"> {{ ps.name }}</label>
+                    {% else %}
+                    <div class="empty">No photosets defined yet.</div>
+                    {% endfor %}
+                </div>
+            </details>
+            <a href="/ui/photoframe" class="slideshow-button" id="photoframe-start">Photo Frame Mode</a>
+            <a href="/ui/photosets" class="slideshow-button">Manage Photosets</a>
         </div>
         <div class="tag-search">
             <input type="text" id="tag-input" placeholder="Enter a tag to search">
@@ -142,6 +156,31 @@
                 window.location.href = '/ui/slideshow/' + this.value;
             }
         });
+
+        // Photo frame launcher: choose photosets from the dropdown, then start the frame.
+        (function () {
+            const STORAGE_KEY = 'photoshare:photoframe-photosets';
+            const select = document.getElementById('photoset-select');
+            const summary = document.getElementById('photoset-summary');
+            const start = document.getElementById('photoframe-start');
+            const boxes = Array.from(select.querySelectorAll('input[type=checkbox]'));
+
+            try {
+                const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+                boxes.forEach(b => { b.checked = saved.includes(b.value); });
+            } catch (e) { /* storage unavailable: start with nothing selected */ }
+
+            function refresh() {
+                const names = boxes.filter(b => b.checked).map(b => b.value);
+                summary.textContent = names.length ? names.join(', ') : 'All tagged photos';
+                start.href = '/ui/photoframe' + (names.length
+                    ? '?' + names.map(n => 'photoset=' + encodeURIComponent(n)).join('&') : '');
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(names)); } catch (e) { /* ignore */ }
+            }
+            boxes.forEach(b => b.addEventListener('change', refresh));
+            document.addEventListener('click', e => { if (!select.contains(e.target)) select.removeAttribute('open'); });
+            refresh();
+        })();
 
         // Set background image
         const backgroundDiv = document.getElementById('background');

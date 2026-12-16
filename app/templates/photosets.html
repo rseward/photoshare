@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photosets</title>
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="/static/manage.css?v={{ ASSET_VERSION }}">
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%; color: white;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        .home-icon { position: absolute; top: 15px; left: 15px; width: 50px; height: 50px; z-index: 10; }
+    </style>
+</head>
+<body>
+    <a href="/ui/dashboard" class="home-icon">
+        <img src="/static/imgs/home-icon-cropped-392x392.png" alt="Home" style="width: 100%; height: 100%;">
+    </a>
+    <div class="page-bg" id="background"></div>
+    <div class="page-content">
+        <h1>Photosets</h1>
+
+        <div class="panel">
+            <h2 class="panel-title">Your photosets</h2>
+            <p class="muted">A photo is in a photoset if it has <em>any</em> of the include tags and <em>none</em> of the exclude tags.
+            With no include tags, every tagged photo qualifies. When the photo frame shows several photosets, a photo in any of them is shown.</p>
+            <div id="photoset-list"></div>
+        </div>
+
+        <div class="panel">
+            <h2 class="panel-title" id="editor-title">New photoset</h2>
+            <div class="field">
+                <label class="field-label" for="ps-name">Name</label>
+                <input type="text" id="ps-name" maxlength="64" placeholder="e.g. family" autocomplete="off">
+            </div>
+            <div class="field">
+                <span class="field-label">Include tags</span>
+                <div class="chip-input" id="include-input"><input type="text" list="known-tags" placeholder="Type a tag, press Enter"></div>
+            </div>
+            <div class="field">
+                <span class="field-label">Exclude tags</span>
+                <div class="chip-input" id="exclude-input"><input type="text" list="known-tags" placeholder="Type a tag, press Enter"></div>
+            </div>
+            <datalist id="known-tags">
+                {% for tag in known_tags %}<option value="{{ tag }}">{% endfor %}
+            </datalist>
+            <div class="field">
+                <span class="field-label">Preview</span>
+                <div id="preview" class="muted">Add tags to see how many photos match.</div>
+                <div class="chip-list" id="preview-tags"></div>
+            </div>
+            <div class="btn-row">
+                <button class="btn primary" id="save-button">Save photoset</button>
+                <button class="btn" id="cancel-button" hidden>Cancel edit</button>
+            </div>
+            <div class="status" id="status" role="status"></div>
+        </div>
+    </div>
+
+    <script>
+        const apiKey = "{{ api_key }}";
+        let photosets = {{ photosets | tojson }};
+        let editingId = null;
+        const state = { include: [], exclude: [] };
+
+        document.getElementById('background').style.backgroundImage = "url('{{ background_image_url }}')";
+
+        const headers = () => ({ 'Authorization': `Client-ID ${apiKey}`, 'Content-Type': 'application/json' });
+        const statusEl = document.getElementById('status');
+        function setStatus(message, kind) { statusEl.textContent = message; statusEl.className = 'status ' + (kind || ''); }
+
+        // ----- chip inputs -----
+        function renderChips(which) {
+            const container = document.getElementById(which + '-input');
+            container.querySelectorAll('.chip').forEach(c => c.remove());
+            const input = container.querySelector('input');
+            state[which].forEach(tag => {
+                const chip = document.createElement('span');
+                chip.className = 'chip' + (which === 'exclude' ? ' exclude' : '');
+                chip.textContent = tag;
+                const remove = document.createElement('button');
+                remove.type = 'button'; remove.textContent = '×'; remove.title = 'Remove';
+                remove.addEventListener('click', () => {
+                    state[which] = state[which].filter(t => t !== tag);
+                    renderChips(which); updatePreview();
+                });
+                chip.appendChild(remove);
+                container.insertBefore(chip, input);
+            });
+        }
+        function addTag(which, value) {
+            value.split(',').map(t => t.trim().toLowerCase()).filter(Boolean).forEach(tag => {
+                if (!state[which].includes(tag)) state[which].push(tag);
+            });
+            renderChips(which); updatePreview();
+        }
+        ['include', 'exclude'].forEach(which => {
+            const container = document.getElementById(which + '-input');
+            const input = container.querySelector('input');
+            container.addEventListener('click', () => input.focus());
+            input.addEventListener('keydown', e => {
+                if ((e.key === 'Enter' || e.key === ',') && input.value.trim()) {
+                    e.preventDefault(); addTag(which, input.value); input.value = '';
+                } else if (e.key === 'Backspace' && !input.value && state[which].length) {
+                    state[which].pop(); renderChips(which); updatePreview();
+                }
+            });
+            input.addEventListener('change', () => { if (input.value.trim()) { addTag(which, input.value); input.value = ''; } });
+            input.addEventListener('blur', () => { if (input.value.trim()) { addTag(which, input.value); input.value = ''; } });
+        });
+
+        // ----- live preview -----
+        let previewTimer = null;
+        function updatePreview() {
+            clearTimeout(previewTimer);
+            previewTimer = setTimeout(async () => {
+                const el = document.getElementById('preview');
+                const tagsEl = document.getElementById('preview-tags');
+                try {
+                    const params = new URLSearchParams({ include: state.include.join(','), exclude: state.exclude.join(',') });
+                    const response = await fetch(`/photosets/preview?${params}`, { headers: headers() });
+                    if (!response.ok) throw new Error('Preview failed');
+                    const data = await response.json();
+                    el.textContent = `${data.photo_count} photo${data.photo_count === 1 ? '' : 's'} match.` +
+                        (state.include.length ? '' : ' (No include tags: all tagged photos.)');
+                    tagsEl.innerHTML = '';
+                    data.tags.forEach(t => {
+                        const chip = document.createElement('span');
+                        chip.className = 'chip'; chip.textContent = `${t.tag} (${t.count})`;
+                        tagsEl.appendChild(chip);
+                    });
+                } catch (e) { el.textContent = 'Preview unavailable.'; }
+            }, 250);
+        }
+
+        // ----- list -----
+        function chipList(tags, cls) {
+            const wrap = document.createElement('div');
+            wrap.className = 'chip-list';
+            tags.forEach(t => { const c = document.createElement('span'); c.className = 'chip ' + cls; c.textContent = t; wrap.appendChild(c); });
+            return wrap;
+        }
+        function renderList() {
+            const list = document.getElementById('photoset-list');
+            list.innerHTML = '';
+            if (!photosets.length) { list.innerHTML = '<p class="muted">No photosets yet. Create one below.</p>'; return; }
+            photosets.forEach(ps => {
+                const row = document.createElement('div');
+                row.className = 'item-row';
+                const title = document.createElement('h3'); title.textContent = ps.name; row.appendChild(title);
+                const inc = document.createElement('div'); inc.className = 'muted';
+                inc.textContent = ps.include_tags.length ? 'Includes:' : 'Includes: all tagged photos';
+                row.appendChild(inc);
+                if (ps.include_tags.length) row.appendChild(chipList(ps.include_tags, 'include'));
+                if (ps.exclude_tags.length) {
+                    const exc = document.createElement('div'); exc.className = 'muted'; exc.textContent = 'Excludes:';
+                    row.appendChild(exc); row.appendChild(chipList(ps.exclude_tags, 'exclude'));
+                }
+                const buttons = document.createElement('div'); buttons.className = 'btn-row';
+                const play = document.createElement('a'); play.className = 'btn small primary'; play.textContent = 'Open in photo frame';
+                play.href = '/ui/photoframe?photoset=' + encodeURIComponent(ps.name); buttons.appendChild(play);
+                const edit = document.createElement('button'); edit.className = 'btn small'; edit.textContent = 'Edit';
+                edit.addEventListener('click', () => startEdit(ps)); buttons.appendChild(edit);
+                const del = document.createElement('button'); del.className = 'btn small danger'; del.textContent = 'Delete';
+                del.addEventListener('click', () => deletePhotoset(ps)); buttons.appendChild(del);
+                row.appendChild(buttons);
+                list.appendChild(row);
+            });
+        }
+        async function reload() {
+            const response = await fetch('/photosets', { headers: headers() });
+            if (response.ok) { photosets = await response.json(); renderList(); }
+        }
+
+        // ----- editor -----
+        function resetEditor() {
+            editingId = null; state.include = []; state.exclude = [];
+            document.getElementById('ps-name').value = '';
+            document.getElementById('editor-title').textContent = 'New photoset';
+            document.getElementById('cancel-button').hidden = true;
+            renderChips('include'); renderChips('exclude'); updatePreview();
+        }
+        function startEdit(ps) {
+            editingId = ps.id; state.include = [...ps.include_tags]; state.exclude = [...ps.exclude_tags];
+            document.getElementById('ps-name').value = ps.name;
+            document.getElementById('editor-title').textContent = `Edit photoset: ${ps.name}`;
+            document.getElementById('cancel-button').hidden = false;
+            renderChips('include'); renderChips('exclude'); updatePreview(); setStatus('');
+            document.getElementById('editor-title').scrollIntoView({ behavior: 'smooth' });
+        }
+        async function savePhotoset() {
+            const body = JSON.stringify({
+                name: document.getElementById('ps-name').value,
+                include_tags: state.include, exclude_tags: state.exclude
+            });
+            const url = editingId === null ? '/photosets' : `/photosets/${editingId}`;
+            const response = await fetch(url, { method: editingId === null ? 'POST' : 'PUT', headers: headers(), body });
+            if (!response.ok) {
+                const detail = (await response.json().catch(() => ({}))).detail;
+                setStatus(detail || 'Could not save photoset.', 'error'); return;
+            }
+            setStatus('Saved.', 'ok'); resetEditor(); await reload();
+        }
+        async function deletePhotoset(ps) {
+            if (!window.confirm(`Delete photoset "${ps.name}"? Photos and tags are not affected.`)) return;
+            const response = await fetch(`/photosets/${ps.id}`, { method: 'DELETE', headers: headers() });
+            if (!response.ok) { setStatus('Could not delete photoset.', 'error'); return; }
+            if (editingId === ps.id) resetEditor();
+            setStatus(`Deleted "${ps.name}".`, 'ok'); await reload();
+        }
+
+        document.getElementById('save-button').addEventListener('click', savePhotoset);
+        document.getElementById('cancel-button').addEventListener('click', () => { resetEditor(); setStatus(''); });
+        renderList();
+    </script>
+</body>
+</html>

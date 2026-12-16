@@ -113,4 +113,24 @@ Open `/ui/photoframe/` (or use the **Photo Frame Mode** button on the dashboard)
 - **Fullscreen:** a button in the top-left corner toggles fullscreen using the standard Fullscreen API. Some TV browsers may silently ignore it.
 - **Cache busting:** static assets are loaded with a `?v=` version that changes each time the app starts, so browsers and TVs pick up CSS updates after a restart.
 
+### Photosets
+
+A **photoset** is a named group of photos defined by tags, e.g. `family`. It has **include tags** and **exclude tags**: a photo is a member if it has *any* include tag and *none* of the exclude tags. A photoset with no include tags matches every tagged photo (minus the excludes). Tags are matched as whole tags, ignoring case (`dan` does not match `dana`).
+
+- **Define photosets** at `/ui/photosets` (the **Manage Photosets** button on the dashboard). The editor previews how many photos match and which tags they carry.
+- **Start the photo frame with photosets** from the dashboard: pick one or more in the drop-down next to **Photo Frame Mode**. With several selected, a photo in any of them is shown. With none selected the frame shows all tagged photos, as before.
+- **Direct URL:** `/ui/photoframe?photoset=family&photoset=vacation`. Unknown photoset names return 404.
+- **API:** `GET/POST /photosets`, `PUT/DELETE /photosets/{id}`, `GET /photosets/preview?include=a,b&exclude=c`, and a repeatable `photoset` parameter on `/photos/sequence/{name}`. All require the API key.
+
+To judge whether a photoset is comprehensive enough, use the CLI:
+
+```bash
+python photoset.py list
+python photoset.py show family            # tags (with counts) on the photos it would show
+python photoset.py show family vacation   # combined, as the photo frame treats a multi-selection
+python photoset.py show family --missing  # also list library tags the photoset does NOT cover
+```
+
+UI conventions for features like this are described in [`docs/ui-patterns.md`](docs/ui-patterns.md).
+
 Detailed indexing documentation is in [`docs/indexing/logic.html`](docs/indexing/logic.html).
