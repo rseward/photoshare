@@ -26,7 +26,8 @@ def cli():
 @cli.command()
 @click.option('--md5sum', '-m', is_flag=True, help='Update md5sum for existing photos.')
 @click.option('--folder', '-f', type=click.Path(exists=True, file_okay=False, resolve_path=True), help='Only index a specific folder.')
-def index(md5sum, folder):
+@click.option('--full', is_flag=True, help='Full index: md5sum every photo and ignore the last-index timestamp skip logic.')
+def index(md5sum, folder, full):
     """
     Scans photo directories and builds the database index.
     Creates a lock file to prevent the web service from starting a duplicate scan.
@@ -45,7 +46,7 @@ def index(md5sum, folder):
 
         # Initialize DB and run indexing
         database.init_db()
-        indexing.run_indexing(update_md5sum=md5sum, folder=folder)
+        indexing.run_indexing(update_md5sum=md5sum, folder=folder, full=full)
 
     finally:
         # Ensure lock file is removed

@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Photo Indexing Logic &mdash; PhotoShare</title>
+<style>
+  :root {
+    --bg: #10151c;
+    --bg-alt: #171f28;
+    --text: #dde6ef;
+    --text-muted: #90a0b2;
+    --border: #2b3644;
+    --accent: #6cb2e0;
+    --accent-dark: #8fc6ea;
+    --code-bg: #1c2530;
+    --warn-bg: #2c2510;
+    --warn-border: #b3902f;
+    --danger-bg: #2c1616;
+    --danger-border: #b3453f;
+    --ok-bg: #12281c;
+    --ok-border: #2f8a5b;
+    --info-bg: #17242f;
+    --info-border: #5c9ec9;
+    --stage1: #6cb2e0;
+    --stage2: #d69a63;
+    --shadow: 0 1px 3px rgba(0,0,0,0.4);
+  }
+  :root[data-theme="light"] {
+    --bg: #ffffff;
+    --bg-alt: #f5f7fa;
+    --text: #1b2430;
+    --text-muted: #5b6675;
+    --border: #dde3ea;
+    --accent: #2a6f97;
+    --accent-dark: #184e6b;
+    --code-bg: #eef2f6;
+    --warn-bg: #fff6e0;
+    --warn-border: #e8b84b;
+    --danger-bg: #fdecec;
+    --danger-border: #d64545;
+    --ok-bg: #e9f7ef;
+    --ok-border: #35a066;
+    --info-bg: #e8f1fb;
+    --info-border: #2a6f97;
+    --stage1: #2a6f97;
+    --stage2: #a15c2d;
+    --shadow: 0 1px 3px rgba(20,30,40,0.08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    line-height: 1.55;
+  }
+  .layout { max-width: 1300px; margin: 0 auto; padding: 0 1.5rem; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 2.5rem 0 6rem; }
+
+  header.doc-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1.5rem;
+    margin-bottom: 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  header.doc-header h1 { margin: 0 0 0.4rem; font-size: 1.7rem; }
+  header.doc-header .subtitle { color: var(--text-muted); font-size: 0.95rem; }
+  .meta-badges { margin-top: 0.9rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .badge {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    background: var(--bg-alt);
+  }
+  .badge.stage1 { color: var(--stage1); border-color: var(--stage1); }
+  .badge.stage2 { color: var(--stage2); border-color: var(--stage2); }
+
+  .header-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 0.6rem; min-width: 200px; }
+  #theme-toggle {
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    background: var(--bg-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.35rem 0.9rem;
+  }
+  #theme-toggle:hover { border-color: var(--accent); }
+  .progress-wrap { width: 200px; }
+  .progress-label { font-size: 0.75rem; color: var(--text-muted); text-align: right; margin-bottom: 0.25rem; }
+  .progress-track {
+    height: 7px;
+    border-radius: 999px;
+    background: var(--bg-alt);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--ok-border);
+    transition: width 0.2s ease;
+  }
+
+  h2 {
+    margin-top: 2.6rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--border);
+    font-size: 1.35rem;
+    scroll-margin-top: 1rem;
+  }
+  h3 { font-size: 1.08rem; margin-top: 1.8rem; scroll-margin-top: 1rem; }
+  h4 { font-size: 0.98rem; margin-top: 1.3rem; color: var(--text-muted); }
+  a { color: var(--accent); }
+
+  nav.toc {
+    background: var(--bg-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.1rem 1.4rem;
+    margin-bottom: 2rem;
+  }
+  nav.toc h2 { margin: 0 0 0.6rem; border: none; padding: 0; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  nav.toc ol { margin: 0; padding-left: 1.2rem; columns: 2; column-gap: 2rem; }
+  nav.toc li { margin-bottom: 0.35rem; break-inside: avoid; font-size: 0.92rem; }
+  @media (max-width: 640px) { nav.toc ol { columns: 1; } }
+
+  /* Sticky sidebar nav, wide screens only -- replaces nav.toc there */
+  .layout { display: block; }
+  .sidebar { display: none; }
+  @media (min-width: 1200px) {
+    .layout { display: grid; grid-template-columns: 260px 1fr; gap: 2.5rem; align-items: start; }
+    .sidebar {
+      display: block;
+      position: sticky;
+      top: 1.5rem;
+      padding: 1.1rem 1rem;
+      background: var(--bg-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      max-height: calc(100vh - 3rem);
+      overflow-y: auto;
+    }
+    .sidebar h2 { margin: 0 0 0.6rem; border: none; padding: 0; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    .sidebar ol { list-style: none; margin: 0; padding: 0; }
+    .sidebar li { margin-bottom: 0.15rem; }
+    .sidebar a {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.5rem;
+      border-radius: 6px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 0.86rem;
+    }
+    .sidebar a:hover { background: var(--code-bg); color: var(--text); }
+    .sidebar a.active { background: var(--code-bg); color: var(--accent); font-weight: 600; }
+    .sidebar .dot {
+      width: 0.55rem; height: 0.55rem; border-radius: 50%;
+      border: 2px solid var(--border);
+      flex-shrink: 0;
+    }
+    .sidebar .dot.done { background: var(--ok-border); border-color: var(--ok-border); }
+    body.has-sidebar nav.toc { display: none; }
+  }
+
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+  caption { text-align: left; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.4rem; }
+  th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; vertical-align: top; }
+  th { background: var(--bg-alt); font-weight: 600; }
+  tr:nth-child(even) td { background: color-mix(in srgb, var(--bg-alt) 45%, transparent); }
+  td code, li code, p code { white-space: nowrap; }
+
+  code, pre {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 0.85rem;
+  }
+  code { background: var(--code-bg); padding: 0.1rem 0.35rem; border-radius: 4px; }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.9rem 1rem;
+    overflow-x: auto;
+    margin: 0.8rem 0 1.2rem;
+  }
+  pre code { background: none; padding: 0; }
+
+  .callout {
+    border: 1px solid var(--border);
+    border-left-width: 5px;
+    border-radius: 8px;
+    padding: 0.9rem 1.1rem;
+    margin: 1.1rem 0;
+  }
+  .callout > .callout-title { font-weight: 700; margin-bottom: 0.3rem; display: flex; align-items: center; gap: 0.45rem; }
+  .callout.info    { background: var(--info-bg);    border-left-color: var(--info-border); }
+  .callout.warn    { background: var(--warn-bg);    border-left-color: var(--warn-border); }
+  .callout.danger  { background: var(--danger-bg);  border-left-color: var(--danger-border); }
+  .callout.ok      { background: var(--ok-bg);      border-left-color: var(--ok-border); }
+  .callout p:last-child { margin-bottom: 0; }
+
+  details.step {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin: 0.7rem 0;
+    background: var(--bg-alt);
+  }
+  details.step > summary {
+    cursor: pointer;
+    padding: 0.7rem 1rem;
+    font-weight: 600;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  details.step > summary::-webkit-details-marker { display: none; }
+  details.step > summary::before {
+    content: "\25B8";
+    display: inline-block;
+    transition: transform 0.15s ease;
+    color: var(--accent);
+  }
+  details.step[open] > summary::before { transform: rotate(90deg); }
+  details.step .step-body { padding: 0 1.2rem 1rem; }
+  details.step .step-body > *:first-child { margin-top: 0; }
+
+  .step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: var(--accent);
+    color: white;
+    font-size: 0.78rem;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  ul.checklist { list-style: none; padding-left: 0; margin: 0.8rem 0; }
+  ul.checklist li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+  }
+  ul.checklist input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 1.05rem;
+    height: 1.05rem;
+    margin: 0.15rem 0 0;
+    border: 2px solid var(--accent);
+    border-radius: 4px;
+    flex-shrink: 0;
+    cursor: pointer;
+    background: transparent;
+    position: relative;
+  }
+  ul.checklist input[type="checkbox"]:checked { background: var(--accent); }
+  ul.checklist input[type="checkbox"]:checked::after {
+    content: "";
+    position: absolute;
+    left: 0.28rem; top: 0.02rem;
+    width: 0.28rem; height: 0.55rem;
+    border: solid white;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  ul.checklist label { cursor: pointer; }
+  ul.checklist li.checked label { color: var(--text-muted); text-decoration: line-through; }
+
+  .env-order {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin: 0.8rem 0 1.2rem;
+    font-size: 0.9rem;
+  }
+  .env-pill {
+    background: var(--bg-alt);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.25rem 0.8rem;
+    font-weight: 600;
+  }
+  .env-order .arrow { color: var(--text-muted); }
+
+  .qmark {
+    display: inline-block;
+    background: var(--warn-border);
+    color: #2b2000;
+    font-weight: 800;
+    border-radius: 50%;
+    width: 1.2rem; height: 1.2rem;
+    text-align: center;
+    font-size: 0.75rem;
+    line-height: 1.2rem;
+  }
+
+  footer.doc-footer {
+    margin-top: 3rem;
+    padding-top: 1.2rem;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  #reset-progress {
+    font: inherit;
+    font-size: 0.78rem;
+    cursor: pointer;
+    background: none;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.3rem 0.8rem;
+  }
+  #reset-progress:hover { color: var(--danger-border); border-color: var(--danger-border); }
+  .sources { font-size: 0.85rem; color: var(--text-muted); }
+  .sources li { margin-bottom: 0.25rem; }
+
+  ::selection { background: var(--info-border); color: white; }
+  @media print {
+    .sidebar { display: none; }
+    nav.toc { display: block; break-inside: avoid; }
+    .layout { display: block; }
+    details.step { break-inside: avoid; }
+    a { color: inherit; text-decoration: underline; }
+    #theme-toggle, #reset-progress, .progress-wrap { display: none; }
+  }
+  td.warn { color: var(--warn-border); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav class="sidebar" id="sidebar" aria-label="Section navigation">
+  <h2>Sections</h2>
+  <ol id="sidebar-list"></ol>
+</nav>
+
+<div class="wrap">
+
+<header class="doc-header">
+  <div>
+    <h1>Photo Indexing Logic</h1>
+    <div class="subtitle">PhotoShare &middot; <code>app/indexing.py</code> &middot; <code>indexer.py</code> &middot; v0.4.0.3</div>
+    <div class="meta-badges">
+      <span class="badge stage1">Incremental by default</span>
+      <span class="badge stage2">--full for a complete rescan</span>
+      <span class="badge">Parallel EXIF + MD5</span>
+    </div>
+  </div>
+  <div class="header-controls">
+    <button id="theme-toggle" type="button" aria-label="Toggle light/dark theme">&#9789; Light mode</button>
+  </div>
+</header>
+
+<div class="callout info">
+  <div class="callout-title">Summary</div>
+  <p>The indexer walks the configured photo folders, works out which files are new, moved or modified, reads EXIF
+  data and MD5 checksums for those files in a worker pool, and records the results in SQLite. Each photo folder keeps
+  a <code>.photoshare/last_index</code> timestamp so that normal runs can skip files that have not changed since the
+  previous run.</p>
+</div>
+
+<nav class="toc" aria-label="Table of contents">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#triggers">Triggers &amp; CLI</a></li>
+    <li><a href="#config">Configuration</a></li>
+    <li><a href="#flow">Run flow</a></li>
+    <li><a href="#skip">Incremental skip logic</a></li>
+    <li><a href="#worker">Worker processing</a></li>
+    <li><a href="#db">Database writes</a></li>
+    <li><a href="#metadata">Metadata file</a></li>
+    <li><a href="#scenarios">Scenarios</a></li>
+    <li><a href="#caveats">Caveats &amp; limits</a></li>
+    <li><a href="#tests">Tests</a></li>
+  </ol>
+</nav>
+
+<h2 id="triggers">1. Triggers &amp; CLI</h2>
+<table>
+  <tr><th>Trigger</th><th>Mode</th><th>Notes</th></tr>
+  <tr><td>Web app startup (<code>app/main.py</code>)</td><td>Normal</td><td>If no <code>index.lock</code> sits next to the database, a daemon thread runs <code>run_indexing()</code>. If the lock exists, the app assumes an external indexer is running.</td></tr>
+  <tr><td><code>python indexer.py index</code></td><td>Normal</td><td>Creates <code>index.lock</code>, runs <code>init_db()</code> then <code>run_indexing()</code>, removes the lock in a <code>finally</code> block. Aborts if a lock already exists.</td></tr>
+  <tr><td><code>python indexer.py index --full</code></td><td>Full</td><td>Hashes every photo and ignores the last-index timestamp.</td></tr>
+</table>
+<table>
+  <caption>CLI options</caption>
+  <tr><th>Option</th><th>Effect</th></tr>
+  <tr><td><code>--full</code></td><td>Disable the timestamp skip logic; md5sum every photo.</td></tr>
+  <tr><td><code>--md5sum</code>, <code>-m</code></td><td>Overwrite the stored md5sum of existing rows when it differs (<code>update_md5sum</code>).</td></tr>
+  <tr><td><code>--folder</code>, <code>-f</code></td><td>Index only this folder instead of <code>PHOTOSHARE_PHOTO_DIRS</code>. Its metadata goes in that folder's own <code>.photoshare/</code>.</td></tr>
+</table>
+
+<h2 id="config">2. Configuration</h2>
+<table>
+  <tr><th>Variable</th><th>Meaning</th></tr>
+  <tr><td><code>PHOTOSHARE_PHOTO_DIRS</code></td><td>Comma-separated photo roots. If unset (and no <code>--folder</code>) the run terminates with a critical log.</td></tr>
+  <tr><td><code>PHOTOSHARE_PHOTO_IGNORE_PATS</code></td><td>Optional file of newline-separated glob patterns. If set but missing, the run terminates.</td></tr>
+  <tr><td><code>PHOTOSHARE_DATABASE_FILE</code></td><td>SQLite file; the lock file lives in the same directory.</td></tr>
+</table>
+<p>Only <code>.jpg</code>, <code>.jpeg</code> and <code>.png</code> files (case-insensitive) are considered. Patterns are matched with <code>Path.match()</code>.</p>
+
+<h2 id="flow">3. Run flow</h2>
+<pre><code>run_indexing(update_md5sum, folder, full)
+ |
+ |-- 0. note run_start_time
+ |-- 1. validate config (dirs, ignore file)
+ |-- 2. load DB state
+ |        photos_in_db   : path   -> (datetime_taken, metadata_extraction_attempts)
+ |        md5sums_in_db  : md5sum -> path
+ |-- 3. discover files, per root:
+ |        last_index = None if full else read .photoshare/last_index
+ |        for each image file not matching an ignore pattern:
+ |            if last_index and path in DB and mtime &lt; last_index  -> SKIP
+ |            else                                                   -> job
+ |-- 4. build jobs: (path, needs_exif)
+ |        needs_exif = not in DB  or  attempts is NULL or attempts &lt; 3
+ |-- 5. Pool(cpu_count // 2).imap_unordered(_process_photo)
+ |        -&gt; (path, md5sum, exif, ...)  per photo
+ |-- 6. write results (parent process)
+ |        md5 known, same path       -&gt; nothing
+ |        md5 known, different path  -&gt; update_photo_path (moved)
+ |        md5 unknown                -&gt; add_photo_to_index (insert / update)
+ `-- 7. write run_start_time to each scanned root's .photoshare/last_index</code></pre>
+
+<h2 id="skip">4. Incremental skip logic</h2>
+<p>A discovered file is skipped, with no EXIF read and no MD5 calculation, only when <strong>all</strong> of these hold:</p>
+<ul>
+  <li>The run is <em>not</em> <code>--full</code>.</li>
+  <li>The file's root has a readable, numeric <code>.photoshare/last_index</code>.</li>
+  <li>The file's exact path already exists in the database.</li>
+  <li>The file's modification time is earlier than the recorded <code>last_index</code>.</li>
+</ul>
+<p>Anything else becomes a job: new paths, files modified since the last index, files whose <code>stat()</code> fails, and every file when no valid timestamp exists.</p>
+<div class="callout warn">
+  <div class="callout-title">Skipped files are assumed unchanged</div>
+  <p>Skipped files are never hashed. A file replaced with content that has an <em>older</em> mtime (restored from backup,
+  copied with <code>cp -p</code>, <code>rsync -t</code>) will be missed by normal runs. Use <code>--full</code> after such operations.</p>
+</div>
+
+<h2 id="worker">5. Worker processing</h2>
+<p><code>_process_photo(path, needs_exif)</code> runs in a <code>multiprocessing.Pool</code> of <code>max(1, cpu_count() // 2)</code> processes.</p>
+<ol>
+  <li>If <code>needs_exif</code>: open the image with Pillow and read width, height, <code>DateTimeOriginal</code> (stored as ISO-8601) and GPS (DMS converted to decimal <code>"lat,lon"</code>, south/west negative).
+    <ul>
+      <li>If EXIF parsing fails but the image opens, dimensions are kept with null date and location.</li>
+      <li>If the image cannot be opened at all, the photo is dropped.</li>
+      <li>Images under 10,000 pixels (width &times; height) are dropped as too small.</li>
+    </ul></li>
+  <li>Compute the MD5 in 4 KiB chunks (<code>lru_cache</code>d per path). Read errors drop the photo.</li>
+  <li>Return <code>(path, md5sum, exif, md5_ok, exif_ok)</code>, or <code>None</code> to drop.</li>
+</ol>
+
+<h2 id="db">6. Database writes</h2>
+<p>Results are applied in the parent process as they arrive (<code>imap_unordered</code>), keyed on the MD5:</p>
+<table>
+  <tr><th>Condition</th><th>Action</th></tr>
+  <tr><td>MD5 in DB, same path</td><td>Nothing written.</td></tr>
+  <tr><td>MD5 in DB, different path</td><td><code>update_photo_path(md5, new_path)</code> &mdash; treated as a move/rename.</td></tr>
+  <tr><td>MD5 not in DB, path not in DB</td><td>Insert a row (requires EXIF data) with <code>datetime_added</code> = now (UTC) and attempts = 1.</td></tr>
+  <tr><td>MD5 not in DB, path in DB</td><td>Update EXIF fields and increment <code>metadata_extraction_attempts</code> when EXIF was read; update the stored MD5 only with <code>--md5sum</code>.</td></tr>
+</table>
+
+<h2 id="metadata">7. Metadata file</h2>
+<p>Each photo root contains:</p>
+<pre><code>&lt;photo root&gt;/
+  .photoshare/
+    last_index      # epoch seconds, e.g. 1765843200.123456</code></pre>
+<ul>
+  <li>The value is the <strong>start</strong> time of the run, so files modified while the run is in progress are picked up next time.</li>
+  <li>It is written after every run, normal or full, for each root that existed &mdash; including runs where nothing needed processing.</li>
+  <li>If the run crashes, nothing is written and the next run redoes the work.</li>
+  <li>Unwritable roots (e.g. read-only mounts) log a warning and are fully scanned each run.</li>
+  <li>An unreadable or non-numeric file is treated as missing.</li>
+  <li>The directory is dot-prefixed and holds no images, so it never affects discovery.</li>
+</ul>
+
+<h2 id="scenarios">8. Scenarios</h2>
+<table>
+  <tr><th>Situation</th><th>Normal run</th><th>--full run</th></tr>
+  <tr><td>First ever run (no <code>last_index</code>)</td><td>Everything processed</td><td>Everything processed</td></tr>
+  <tr><td>New photo added</td><td>Processed and inserted</td><td>Processed and inserted</td></tr>
+  <tr><td>Photo edited in place (new mtime)</td><td>Reprocessed</td><td>Reprocessed</td></tr>
+  <tr><td>Unchanged photo</td><td>Skipped, not hashed</td><td>Hashed, no DB change</td></tr>
+  <tr><td>Photo renamed/moved (mtime preserved)</td><td>New path is not in DB, so it is processed; same MD5 triggers a path update</td><td>Same</td></tr>
+  <tr><td>Photo restored with old mtime, path already in DB</td><td class="warn">Skipped (missed)</td><td>Reprocessed</td></tr>
+  <tr><td>Photo deleted from disk</td><td>Not detected</td><td>Not detected</td></tr>
+</table>
+
+<h2 id="caveats">9. Caveats &amp; limits</h2>
+<div class="callout danger">
+  <div class="callout-title">Stale lock file</div>
+  <p>A crashed CLI run leaves <code>index.lock</code> behind, blocking later CLI runs and the web app's startup scan until it is deleted by hand.</p>
+</div>
+<ul>
+  <li>Deletions are never removed from the database by the indexer.</li>
+  <li>Files with identical content at two paths can make the stored path flip between them, because moves are detected by MD5 alone.</li>
+  <li>Because writes are keyed on the MD5, the &ldquo;existing path&rdquo; update branch only runs when the content hash is new to the DB.</li>
+  <li>A full run still pays the cost of hashing every file; use it sparingly on large libraries.</li>
+  <li>Photos dropped as too small or unreadable are re-attempted on every run that does not skip them.</li>
+</ul>
+
+<h2 id="tests">10. Tests</h2>
+<ul>
+  <li><code>tests/test_indexer.py</code> &mdash; ignore patterns.</li>
+  <li><code>tests/test_indexer_skip.py</code> &mdash; skip logic: unmodified known photos skipped, unknown paths processed, missing/invalid timestamp, <code>full=True</code>, timestamp recorded after normal/full/no-op runs, unwritable metadata tolerated.</li>
+</ul>
+<pre><code>pytest tests/test_indexer.py tests/test_indexer_skip.py</code></pre>
+
+</div><!-- .wrap -->
+</div><!-- .layout -->
+
+<script>
+(function () {
+  "use strict";
+  var STORAGE_KEY = "photoshare-indexing-logic:v1";
+  var theme = "dark";
+
+  try {
+    var saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === "light") theme = "light";
+  } catch (e) { /* storage blocked: default to dark */ }
+
+  function applyTheme() {
+    document.documentElement.setAttribute("data-theme", theme);
+    var btn = document.getElementById("theme-toggle");
+    if (btn) btn.innerHTML = theme === "dark" ? "&#9789; Light mode" : "&#9789; Dark mode";
+  }
+
+  function buildSidebar() {
+    var list = document.getElementById("sidebar-list");
+    if (!list) return;
+    document.querySelectorAll("nav.toc ol > li > a").forEach(function (link) {
+      var li = document.createElement("li");
+      var a = document.createElement("a");
+      a.href = link.getAttribute("href");
+      a.textContent = link.textContent;
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    document.body.classList.add("has-sidebar");
+  }
+
+  function wireScrollSpy() {
+    var links = document.querySelectorAll(".sidebar a");
+    if (!links.length || !("IntersectionObserver" in window)) return;
+    var sections = [];
+    links.forEach(function (link) {
+      var el = document.getElementById(link.getAttribute("href").slice(1));
+      if (el) sections.push({ el: el, link: link });
+    });
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var match = sections.find(function (s) { return s.el === entry.target; });
+        if (!match) return;
+        links.forEach(function (l) { l.classList.remove("active"); });
+        match.link.classList.add("active");
+      });
+    }, { rootMargin: "-10% 0px -70% 0px" });
+    sections.forEach(function (s) { observer.observe(s.el); });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    applyTheme();
+    buildSidebar();
+    wireScrollSpy();
+    var btn = document.getElementById("theme-toggle");
+    if (btn) btn.addEventListener("click", function () {
+      theme = theme === "dark" ? "light" : "dark";
+      applyTheme();
+      try { localStorage.setItem(STORAGE_KEY, theme); } catch (e) { /* ignore */ }
+    });
+  });
+})();
+</script>
+</body>
+</html>

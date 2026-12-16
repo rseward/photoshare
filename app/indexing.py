@@ -32,6 +32,26 @@ def _format_time(seconds):
         
     return "".join(parts)
 
+METADATA_DIR = ".photoshare"
+LAST_INDEX_FILE = "last_index"
+
+def _read_last_index(photo_dir):
+    """Returns the last index time (epoch seconds) recorded for a photo folder, or None."""
+    path = Path(photo_dir) / METADATA_DIR / LAST_INDEX_FILE
+    try:
+        return float(path.read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+def _write_last_index(photo_dir, timestamp):
+    """Records the index start time (epoch seconds) in the folder's metadata directory."""
+    meta_dir = Path(photo_dir) / METADATA_DIR
+    try:
+        meta_dir.mkdir(exist_ok=True)
+        (meta_dir / LAST_INDEX_FILE).write_text(f"{timestamp}\n")
+    except OSError as e:
+        logging.warning(f"Could not record last index time in {meta_dir}: {e}")
+
 def _convert_gps_to_decimal(dms, ref):
     """Converts GPS coordinates from DMS (degrees, minutes, seconds) to decimal."""
     degrees = dms[0]
@@ -123,12 +143,17 @@ def _process_photo(photo_path, needs_exif):
         return (str(photo_path), md5sum, exif_data, True, exif_collected)
     return None
 
-def run_indexing(update_md5sum: bool = False, folder: str = None):
+def run_indexing(update_md5sum: bool = False, folder: str = None, full: bool = False):
     """
     Scans photo directories in parallel, respects ignore patterns, and logs progress
     while adding photos to the database.
+
+    Unless `full` is set, files already in the database whose modification time is
+    before the folder's recorded last index time are skipped (not hashed). After the
+    run, the start time is recorded in <folder>/.photoshare/last_index.
     """
     load_dotenv()
+    run_start_time = time.time()
     logging.info("Photo indexing process started.")
     
     # 1. Validate configuration
@@ -165,6 +190,9 @@ def run_indexing(update_md5sum: bool = False, folder: str = None):
 
     logging.info("Starting photo discovery...")
     all_photo_paths = []
+    scanned_dirs = []
+    last_index_times = {}
+    skipped_unchanged = 0
     discovery_start_time = time.time()
     last_discovery_log_time = discovery_start_time
     
@@ -173,11 +201,21 @@ def run_indexing(update_md5sum: bool = False, folder: str = None):
         if not p.is_dir():
             logging.warning(f"Specified photo directory does not exist, skipping: {photo_dir}")
             continue
+        scanned_dirs.append(photo_dir)
+        last_index_times[photo_dir] = None if full else _read_last_index(photo_dir)
         
         for f in p.glob('**/*'):
             if f.is_file() and f.suffix.lower() in ['.jpg', '.jpeg', '.png']:
                 if any(f.match(pat) for pat in ignore_pats):
                     continue
+                last_index = last_index_times[photo_dir]
+                if last_index is not None and str(f) in photos_in_db:
+                    try:
+                        if f.stat().st_mtime < last_index:
+                            skipped_unchanged += 1
+                            continue
+                    except OSError:
+                        pass
                 all_photo_paths.append(f)
 
                 current_time = time.time()
@@ -190,8 +228,13 @@ def run_indexing(update_md5sum: bool = False, folder: str = None):
     total_discovery_time = time.time() - discovery_start_time
     logging.info(f"Discovery finished. Found {len(all_photo_paths)} total photos in {total_discovery_time:.2f}s.")
 
+    if skipped_unchanged:
+        logging.info(f"Skipped {skipped_unchanged} unchanged photos (modified before last index).")
+
     if not all_photo_paths:
-        logging.info("No photos found to index.")
+        logging.info("No new or modified photos found to index.")
+        for photo_dir in scanned_dirs:
+            _write_last_index(photo_dir, run_start_time)
         return
 
     # 4. Determine work to be done
@@ -255,4 +298,6 @@ def run_indexing(update_md5sum: bool = False, folder: str = None):
     
     logging.info(f"MD5 sums computed: {md5sums_computed}")
     logging.info(f"EXIF data collected: {exif_data_collected}")
+    for photo_dir in scanned_dirs:
+        _write_last_index(photo_dir, run_start_time)
     logging.info("--------------------")

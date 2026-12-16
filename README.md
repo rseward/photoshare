@@ -72,6 +72,21 @@ For large photo collections, it is recommended to run the indexing process separ
 
 This will scan the directories and populate the database. It creates an `index.lock` file in the same directory as the database, which prevents the web service from starting its own indexing thread. The lock file is removed automatically when indexing is complete.
 
+### Incremental vs. full indexing
+
+Each photo folder gets a metadata directory, `.photoshare/`, containing a `last_index` file with the start time (epoch seconds) of the last indexing run for that folder.
+
+- **Normal runs** (the default, including the web service's startup scan) skip any file that is already in the database *by path* and whose modification time is earlier than the folder's `last_index`. Skipped files are not hashed or read; they are assumed unchanged. New files and files modified since the last index are processed as usual. If `last_index` is missing or unreadable, everything is processed.
+- **Full runs** retain the original behavior: every photo is md5summed and the timestamp skip logic is not used.
+
+    ```bash
+    python indexer.py index --full
+    ```
+
+  Use this after restoring or copying files with old modification times into an already-indexed folder.
+
+After every run (normal or full) the run's start time is written to `.photoshare/last_index`. If a folder is not writable (e.g. a read-only mount), a warning is logged and that folder will be fully scanned each time. The `--folder` option records the metadata in that folder's own `.photoshare/`.
+
 ## Testing
 
 To run the unit tests, simply run `pytest`:
@@ -88,3 +103,14 @@ The tests will automatically use the `sample_photos` directory.
 2.  Enter your API key in the input field.
 3.  Click the "Get Random Photo" button to view a random photo.
 
+
+## Photo Frame Mode
+
+Open `/ui/photoframe/` (or use the **Photo Frame Mode** button on the dashboard) for an unobstructed display suited to a wall-mounted screen or TV. It shuffles through tagged photos and has no editing controls (no tagging, deletion or rotation).
+
+- **Navigation:** only a hamburger button is visible. Tap it to show home, previous, pause and next controls; they hide again on a second tap or after 15 seconds.
+- **Clock:** a transparent digital clock (about 25% of the window height) is shown along the bottom, using the browser's local time.
+- **Fullscreen:** a button in the top-left corner toggles fullscreen using the standard Fullscreen API. Some TV browsers may silently ignore it.
+- **Cache busting:** static assets are loaded with a `?v=` version that changes each time the app starts, so browsers and TVs pick up CSS updates after a restart.
+
+Detailed indexing documentation is in [`docs/indexing/logic.html`](docs/indexing/logic.html).

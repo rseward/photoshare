@@ -1,5 +1,30 @@
 # Release Notes
 
+## v0.4.0.4
+
+### Features
+
+- **Faster Indexing:** Normal index runs now skip photos that are already indexed and haven't been modified since the last run, so they no longer read and checksum every file. Each photo folder keeps a small `.photoshare/last_index` file recording when it was last indexed. The timestamp is updated after every run.
+- **Full Index Option:** `python indexer.py index --full` restores the original behavior (checksum every photo, ignore the timestamp). Use it after restoring or copying files that keep old modification dates.
+- **Photo Frame Clock:** Photo frame mode now shows a large, transparent digital clock along the bottom of the screen.
+- **Photo Frame Fullscreen:** A fullscreen button in the top-left corner of the photo frame toggles fullscreen on browsers that support it (some TV browsers may ignore it).
+- **Dashboard Link:** The dashboard now has a "Photo Frame Mode" button.
+
+### Bug Fixes
+
+- **Photo Frame Menu:** The hamburger menu now toggles reliably with a tap, and hides again on a second tap or after 15 seconds.
+- **Stale Styles:** CSS is now loaded with a version that changes each time the app starts, so browsers and TVs pick up style updates after a restart instead of using a cached copy.
+
+### Testing
+
+- Added `tests/test_indexer_skip.py` (9 tests) covering the skip logic, `--full`, timestamp recording, and unwritable folders.
+- Extended the photo frame page test to check for the clock, fullscreen button, and cache-busted stylesheet.
+
+### Other
+
+- Added indexing documentation (`docs/indexing/logic.html`) and README sections for incremental indexing and Photo Frame mode.
+- Added `photoshare.log` to `.gitignore`.
+
 ## v0.4.0.3
 
 ### Features
