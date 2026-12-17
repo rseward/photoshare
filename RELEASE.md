@@ -1,5 +1,23 @@
 # Release Notes
 
+## v0.4.0.5
+
+### Features
+
+- **Photosets:** Define named groups of photos driven by tags (for example `family`). Each photoset has tags to include and tags to exclude: a photo belongs if it has any include tag and none of the exclude tags. With no include tags, every tagged photo qualifies. Tags are matched as whole tags, ignoring case, so `dan` no longer matches `dana`.
+- **Photoset Management Page:** New page at `/ui/photosets` (a "Manage Photosets" button on the dashboard) to create, edit and delete photosets, with a live preview of how many photos match and which tags they carry.
+- **Photo Frame Photosets:** The dashboard has a drop-down to choose one or more photosets before starting Photo Frame Mode, and remembers your last choice. With several chosen, photos from any of them are shown; with none chosen, all tagged photos are shown as before. Direct links work too: `/ui/photoframe?photoset=family&photoset=vacation`.
+- **Photoset CLI:** `python photoset.py list` and `python photoset.py show <name>...` list the tags (with counts) on the photos a photoset would show, so you can judge whether it is comprehensive enough. `--missing` also lists tags the photoset does not cover.
+
+### Testing
+
+- Added `tests/test_photosets.py` (29 tests) covering tag matching, create/edit/delete, the API and its authentication, photo frame filtering and wraparound, the dashboard drop-down, and the CLI.
+
+### Other
+
+- Added `docs/ui-patterns.md` describing the management-page, launcher and CLI conventions for similar future features, plus a Photosets section in the README.
+- Added a `photosets` table to the database; it is created automatically on startup.
+
 ## v0.4.0.4
 
 ### Features
